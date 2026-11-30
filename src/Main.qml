@@ -113,7 +113,7 @@ ApplicationWindow {
         // editor down to nothing.
         Rectangle {
             id: mapPane
-            width: 248
+            width: 268
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: previewPane.top
@@ -135,22 +135,45 @@ ApplicationWindow {
                             objectName: "map"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            cellWidth: 56
+                            // Four columns, with a strip left for the scrollbar so
+                            // it does not sit on the last glyph.
+                            readonly property int stride: 4
+                            cellWidth: Math.floor((width - 12) / stride)
                             cellHeight: 64
                             clip: true
                             model: backend.characters
                             currentIndex: backend.code - 32
-                            // Following the current item would scroll the alphabet
-                            // off the top before the window has even been used.
+                            // Don't chase the selection on every resize, but do
+                            // bring it into view once the list has a height, or
+                            // the editor shows A while the list shows space.
                             highlightFollowsCurrentItem: false
                             keyNavigationEnabled: false
                             boundsBehavior: Flickable.StopAtBounds
-                            Component.onCompleted: contentY = 0
+
+                            function showCurrent() {
+                                if (height < 1 || count < 1)
+                                    return
+                                positionViewAtIndex(Math.max(0, currentIndex), GridView.Contain)
+                            }
+                            onHeightChanged: showCurrent()
 
                             Connections {
                                 target: backend
                                 function onSelectionChanged() {
-                                    map.positionViewAtIndex(Math.max(0, backend.code - 32), GridView.Contain)
+                                    map.showCurrent()
+                                }
+                            }
+
+                            ScrollBar.vertical: ScrollBar {
+                                policy: map.contentHeight > map.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                width: 6
+                                padding: 1
+                                background: Rectangle { color: "transparent" }
+                                contentItem: Rectangle {
+                                    implicitWidth: 4
+                                    radius: Math.min(2, theme.radius)
+                                    color: theme.colors.muted || theme.foreground
+                                    opacity: 0.85
                                 }
                             }
 
@@ -175,7 +198,11 @@ ApplicationWindow {
                                     anchors.margins: 2
                                     radius: Math.min(4, theme.radius)
                                     clip: true
-                                    color: modelData.code === backend.code ? theme.colors.selection : "transparent"
+                                    color: modelData.code === backend.code
+                                           ? (theme.colors.selection || theme.foreground)
+                                           : (cellHover.containsMouse ? (theme.colors.lighter_background || "transparent") : "transparent")
+                                    border.width: modelData.code === backend.code ? 2 : 0
+                                    border.color: theme.accent
 
                                     GlyphBits {
                                         visible: cell.ink
@@ -185,15 +212,21 @@ ApplicationWindow {
                                         ink: theme.foreground
                                     }
                                     Label {
-                                        anchors.centerIn: parent
+                                        anchors.fill: parent
+                                        anchors.margins: 4
                                         visible: !cell.ink
                                         text: modelData.code === 32 ? qsTr("sp") : modelData.label
                                         color: theme.colors.muted || theme.foreground
                                         font.pixelSize: 16
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
                                     }
                                 }
                                 MouseArea {
+                                    id: cellHover
                                     anchors.fill: parent
+                                    hoverEnabled: true
                                     onClicked: backend.selectCode(modelData.code)
                                     preventStealing: true
                                 }
@@ -233,6 +266,11 @@ ApplicationWindow {
                             }
                             ColumnLayout {
                                 spacing: 0
+                                // A bounded width, or the Q note stays one long line
+                                // and runs into the font name. Hidden when it isn't Q,
+                                // so the column collapses back to the code.
+                                Layout.fillWidth: backend.code === 81
+                                Layout.maximumWidth: 300
                                 Label {
                                     text: backend.codeLabel
                                     color: theme.colors.muted || theme.foreground
@@ -247,7 +285,7 @@ ApplicationWindow {
                                     color: theme.colors.muted || theme.foreground
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
-                                    Layout.maximumWidth: 280
+                                    Layout.fillWidth: true
                                 }
                             }
                             Item { Layout.fillWidth: true }
@@ -257,9 +295,14 @@ ApplicationWindow {
                                 Label {
                                     text: backend.name
                                     font.pixelSize: 18
+                                    font.underline: namePress.containsMouse
                                     Layout.alignment: Qt.AlignRight
+                                    Layout.maximumWidth: 240
+                                    elide: Text.ElideRight
                                     MouseArea {
+                                        id: namePress
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: metricsDialog.open()
                                     }
@@ -272,6 +315,12 @@ ApplicationWindow {
                                         return qsTr("%1 × %2")
                                             .arg(Number(backend.columns).toLocaleString(Qt.locale(), "f", 0))
                                             .arg(Number(backend.rows).toLocaleString(Qt.locale(), "f", 0))
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: metricsDialog.open()
                                     }
                                 }
                             }
@@ -286,7 +335,7 @@ ApplicationWindow {
                             readonly property int cell: {
                                 const byW = Math.floor((width - (backend.columns - 1) * gap) / Math.max(1, backend.columns))
                                 const byH = Math.floor((height - (backend.rows - 1) * gap) / Math.max(1, backend.rows))
-                                return Math.max(6, Math.min(byW, byH, 34))
+                                return Math.max(6, Math.min(byW, byH, 42))
                             }
                             readonly property int gridWidth: backend.columns * cell + Math.max(0, backend.columns - 1) * gap
                             readonly property int gridHeight: backend.rows * cell + Math.max(0, backend.rows - 1) * gap
@@ -433,12 +482,25 @@ ApplicationWindow {
                     }
 
                     Flickable {
+                        id: specimen
                         anchors.fill: parent
                         visible: backend.inkCount > 0
                         clip: true
                         contentWidth: width
                         contentHeight: preview.implicitHeight
                         boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar {
+                            policy: specimen.contentHeight > specimen.height + 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                            width: 6
+                            padding: 1
+                            background: Rectangle { color: "transparent" }
+                            contentItem: Rectangle {
+                                implicitWidth: 4
+                                radius: Math.min(2, theme.radius)
+                                color: theme.colors.muted || theme.foreground
+                                opacity: 0.85
+                            }
+                        }
 
                         Flow {
                             id: preview
@@ -566,9 +628,11 @@ ApplicationWindow {
         anchors.centerIn: Overlay.overlay
         modal: true
         focus: true
-        padding: 24
-        width: 480
-        height: Math.min(600, win.height - 32)
+        padding: 16
+        width: Math.min(560, win.width - 64)
+        // Hug the list when it fits, with a few pixels of slack so the last
+        // row is not shaved off. A fixed height clipped Arabic.
+        height: Math.min(win.height - 20, helpList.contentHeight > 0 ? helpList.contentHeight + topPadding + bottomPadding + 6 : 520)
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background
@@ -577,8 +641,10 @@ ApplicationWindow {
         }
 
         contentItem: ListView {
+            id: helpList
             clip: true
             spacing: 4
+            boundsBehavior: Flickable.StopAtBounds
             model: [
                 { keys: "Space", action: qsTr("Toggle the pixel under the cursor") },
                 { keys: "Arrows", action: qsTr("Move the cursor") },
@@ -607,21 +673,49 @@ ApplicationWindow {
             ]
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
+            ScrollBar.vertical: ScrollBar {
+                id: helpBar
+                // Explicit x stays on the right. Mirroring would park the bar
+                // on the keys, which already sit on the right in Arabic.
+                x: helpList.width - width
+                policy: helpList.contentHeight > helpList.height + 2 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                width: 6
+                padding: 1
+                background: Rectangle { color: "transparent" }
+                contentItem: Rectangle {
+                    implicitWidth: 4
+                    radius: Math.min(2, theme.radius)
+                    color: theme.colors.muted || theme.foreground
+                    opacity: 0.85
+                }
+            }
 
-            delegate: RowLayout {
+            delegate: Item {
                 required property var modelData
                 width: ListView.view.width
-                spacing: 16
-                Label {
-                    Layout.preferredWidth: 132
-                    text: modelData.keys
-                    color: theme.accent
-                    font.bold: true
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: modelData.action
-                    wrapMode: Text.Wrap
+                height: shortcutRow.implicitHeight
+
+                RowLayout {
+                    id: shortcutRow
+                    // x is not mirrored, so the gap stays under the scrollbar.
+                    x: 0
+                    width: parent.width - 14
+                    spacing: 16
+                    LayoutMirroring.enabled: win.rightToLeft
+                    LayoutMirroring.childrenInherit: true
+                    Label {
+                        Layout.preferredWidth: 148
+                        Layout.alignment: Qt.AlignTop
+                        text: modelData.keys
+                        color: theme.accent
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        text: modelData.action
+                        wrapMode: Text.Wrap
+                    }
                 }
             }
         }
@@ -720,10 +814,13 @@ ApplicationWindow {
             LayoutMirroring.enabled: win.rightToLeft
             LayoutMirroring.childrenInherit: true
 
+            // A label, not a floating placeholder: the floated one is cut
+            // by the field border in Arabic, and the spin boxes already
+            // use a label above the control.
+            Label { text: qsTr("Font name") }
             TextField {
                 id: nameField
                 Layout.fillWidth: true
-                placeholderText: qsTr("Font name")
                 Material.roundedScale: theme.radius
                 onAccepted: metricsDialog.accept()
             }
@@ -734,6 +831,7 @@ ApplicationWindow {
                     Label { text: qsTr("Columns") }
                     SpinBox {
                         id: columnsBox
+                        Layout.fillWidth: true
                         from: 4
                         to: 24
                         editable: true
@@ -745,6 +843,7 @@ ApplicationWindow {
                     Label { text: qsTr("Rows") }
                     SpinBox {
                         id: rowsBox
+                        Layout.fillWidth: true
                         from: 6
                         to: 24
                         editable: true
@@ -752,13 +851,23 @@ ApplicationWindow {
                     }
                 }
             }
-            Label { text: qsTr("Baseline") }
-            SpinBox {
-                id: baselineBox
-                from: 0
-                to: Math.max(0, rowsBox.value - 1)
-                editable: true
-                Material.roundedScale: theme.radius
+            RowLayout {
+                Layout.fillWidth: true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Baseline") }
+                    SpinBox {
+                        id: baselineBox
+                        Layout.fillWidth: true
+                        from: 0
+                        to: Math.max(0, rowsBox.value - 1)
+                        editable: true
+                        Material.roundedScale: theme.radius
+                    }
+                }
+                // Keeps the baseline the same width as Columns, not a short box
+                // under a full-width label.
+                Item { Layout.fillWidth: true }
             }
             Label {
                 Layout.fillWidth: true
