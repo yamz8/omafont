@@ -1,0 +1,57 @@
+# Omafont
+
+Design a monospaced pixel font, one glyph at a time, and export a font you can install.
+
+![Omafont, with a pixel A on the grid and a pangram drawn in the font](share/screenshot.png)
+
+The cell is the whole advance width, so leave a column empty if letters should not touch. The accent line is the baseline: the row letters sit on, counting from the top. It opens on Oma Pixel, a small face you can redraw; New starts from a blank cell.
+
+## Shortcuts
+
+| Key | Action |
+| --- | --- |
+| Space | Toggle the pixel under the cursor |
+| Arrows | Move the cursor |
+| Shift+Arrows | Move and paint |
+| Tab | Switch between drawing and erasing |
+| Delete | Erase the pixel under the cursor |
+| A letter or mark | Jump to that glyph |
+| Page Up / Page Down | Previous / next glyph |
+| Ctrl+Backspace | Clear this glyph |
+| Ctrl+I | Invert this glyph |
+| Ctrl+H | Flip horizontally |
+| Ctrl+Shift+H | Flip vertically |
+| Alt+Arrows | Shift the glyph |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z | Redo |
+| Ctrl+N | New font |
+| Ctrl+O | Open |
+| Ctrl+S | Save |
+| Ctrl+Shift+S | Save as |
+| Ctrl+E | Export a TrueType or bitmap font |
+| Ctrl+Shift+E | Install the font for this user |
+| Ctrl+M | Font name and grid |
+| ? | Show or hide the shortcuts |
+| Q | Quit |
+
+Q quits, and asks first when the font has unsaved changes. Pick Q itself from the glyph list.
+
+## Install the font
+
+Ctrl+E writes a `.ttf` or a `.bdf`, chosen by the file name. Ctrl+Shift+E installs a TrueType file in `~/.local/share/fonts` and refreshes the font list. A program that was already open may need a restart before it sees the new face.
+
+## Project files
+
+A project is JSON. `columns` and `rows` are the cell, `baseline` is the row whose bottom edge is the baseline, and `glyphs` maps a code point to rows of `.` and `#`. Only glyphs with ink are stored.
+
+## Command line
+
+These need no display. `--json` prints the result, and a problem goes to stderr with exit status 1.
+
+```text
+omafont new face.omafont
+omafont check face.omafont
+omafont export face.omafont face.ttf
+omafont open face.omafont
+omafont skill install
+```

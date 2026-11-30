@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Omafont
+Name[da]=Omafont
+Comment=Design a pixel font
+Comment[da]=Design en pixelskrift
+Exec=omafont %f
+Icon=omafont
+Terminal=false
+Categories=Graphics;
+MimeType=application/x-omafont;
+StartupWMClass=omafont
