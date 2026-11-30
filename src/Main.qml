@@ -135,8 +135,8 @@ ApplicationWindow {
                             objectName: "map"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            cellWidth: 40
-                            cellHeight: 44
+                            cellWidth: 56
+                            cellHeight: 64
                             clip: true
                             model: backend.characters
                             currentIndex: backend.code - 32
@@ -161,35 +161,35 @@ ApplicationWindow {
                                 width: GridView.view.cellWidth
                                 height: GridView.view.cellHeight
 
+                                readonly property var bits: backend.atlas[String(modelData.code)] || []
                                 readonly property bool ink: {
-                                    const rows = backend.atlas[String(modelData.code)] || []
-                                    for (let i = 0; i < rows.length; ++i)
-                                        if (String(rows[i]).indexOf("#") >= 0)
+                                    for (let i = 0; i < bits.length; ++i)
+                                        if (String(bits[i]).indexOf("#") >= 0)
                                             return true
                                     return false
                                 }
+                                readonly property int dot: Math.max(1, Math.floor(40 / Math.max(backend.columns, backend.rows)))
 
                                 Rectangle {
                                     anchors.fill: parent
                                     anchors.margins: 2
                                     radius: Math.min(4, theme.radius)
+                                    clip: true
                                     color: modelData.code === backend.code ? theme.colors.selection : "transparent"
 
+                                    GlyphBits {
+                                        visible: cell.ink
+                                        anchors.centerIn: parent
+                                        rows: cell.bits
+                                        dot: cell.dot
+                                        ink: theme.foreground
+                                    }
                                     Label {
                                         anchors.centerIn: parent
+                                        visible: !cell.ink
                                         text: modelData.code === 32 ? qsTr("sp") : modelData.label
-                                        color: cell.ink ? theme.foreground : (theme.colors.muted || theme.foreground)
+                                        color: theme.colors.muted || theme.foreground
                                         font.pixelSize: 16
-                                    }
-                                    Rectangle {
-                                        visible: cell.ink
-                                        width: 5
-                                        height: 5
-                                        radius: 2
-                                        anchors.right: parent.right
-                                        anchors.bottom: parent.bottom
-                                        anchors.margins: 4
-                                        color: theme.accent
                                     }
                                 }
                                 MouseArea {
@@ -240,6 +240,14 @@ ApplicationWindow {
                                 Label {
                                     text: backend.toolLabel
                                     color: theme.accent
+                                }
+                                Label {
+                                    visible: backend.code === 81
+                                    text: qsTr("Q quits, so choose this glyph from the list.")
+                                    color: theme.colors.muted || theme.foreground
+                                    font.pixelSize: 12
+                                    wrapMode: Text.Wrap
+                                    Layout.maximumWidth: 280
                                 }
                             }
                             Item { Layout.fillWidth: true }
@@ -436,7 +444,7 @@ ApplicationWindow {
                             id: preview
                             objectName: "preview"
                             width: parent.width
-                            spacing: 2
+                            spacing: 0
                             // The specimen follows the sample, not the window: an
                             // English pangram stays left to right in an Arabic UI.
                             readonly property bool specimenRtl: {
@@ -450,51 +458,57 @@ ApplicationWindow {
                                 }
                                 return false
                             }
+                            // Words, with the space kept on the word, so a narrow
+                            // window breaks after "lazy" and not in the middle of "dog".
+                            readonly property var words: {
+                                const text = backend.sample
+                                const found = []
+                                let current = ""
+                                for (let i = 0; i < text.length;) {
+                                    const code = text.codePointAt(i)
+                                    const ch = String.fromCodePoint(code)
+                                    i += code > 0xFFFF ? 2 : 1
+                                    if (ch === "\n") {
+                                        if (current.length)
+                                            found.push(current)
+                                        found.push("\n")
+                                        current = ""
+                                    } else {
+                                        current += ch
+                                        if (ch === " ") {
+                                            found.push(current)
+                                            current = ""
+                                        }
+                                    }
+                                }
+                                if (current.length)
+                                    found.push(current)
+                                return found
+                            }
+                            readonly property int dot: 3
                             LayoutMirroring.enabled: specimenRtl
                             LayoutMirroring.childrenInherit: true
 
                             Repeater {
-                                model: backend.previewCodes
-                                delegate: Item {
-                                    required property var modelData
-                                    readonly property int code: modelData
-                                    readonly property var bits: code >= 32 && code <= 126 ? backend.atlas[String(code)] : null
-                                    readonly property int dot: 3
-                                    width: (bits ? backend.columns : 5) * dot
-                                    height: backend.rows * dot
+                                model: preview.words
+                                delegate: Row {
+                                    id: word
+                                    required property string modelData
+                                    spacing: 0
+                                    width: modelData === "\n" ? preview.width : implicitWidth
+                                    height: modelData === "\n" ? 1 : backend.rows * preview.dot
 
-                                    // Off pixels stay in the row. A Row drops invisible
-                                    // children, which would pull the ink together.
-                                    Column {
-                                        visible: bits !== null && bits !== undefined
-                                        spacing: 0
-                                        Repeater {
-                                            model: bits || []
-                                            delegate: Row {
-                                                id: pixelRow
-                                                required property string modelData
-                                                spacing: 0
-                                                Repeater {
-                                                    model: pixelRow.modelData.length
-                                                    delegate: Rectangle {
-                                                        required property int index
-                                                        width: 3
-                                                        height: 3
-                                                        color: pixelRow.modelData.charAt(index) === "#" ? theme.foreground : "transparent"
-                                                    }
-                                                }
-                                            }
+                                    Repeater {
+                                        model: word.modelData === "\n" ? 0 : word.modelData.length
+                                        delegate: GlyphBits {
+                                            required property int index
+                                            readonly property int code: word.modelData.codePointAt(index)
+                                            readonly property var bits: code >= 32 && code <= 126 ? backend.atlas[String(code)] : null
+                                            rows: bits || ["....", "....", "....", "...."]
+                                            dot: preview.dot
+                                            ink: theme.foreground
+                                            visible: bits !== null && bits !== undefined
                                         }
-                                    }
-                                    Rectangle {
-                                        visible: bits === null || bits === undefined
-                                        anchors.centerIn: parent
-                                        width: 10
-                                        height: parent.height - 8
-                                        color: "transparent"
-                                        border.width: 1
-                                        border.color: theme.colors.muted || theme.foreground
-                                        radius: Math.min(2, theme.radius)
                                     }
                                 }
                             }

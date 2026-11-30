@@ -4,7 +4,7 @@ Design a monospaced pixel font, one glyph at a time, and export a font you can i
 
 ![Omafont, with a pixel A on the grid and a pangram drawn in the font](share/screenshot.png)
 
-The cell is the whole advance width, so leave a column empty if letters should not touch. The accent line is the baseline: the row letters sit on, counting from the top. It opens on Oma Pixel, a small face you can redraw; New starts from a blank cell.
+The cell is the whole advance width, so leave a column empty if letters should not touch. The accent line is the baseline: the row letters sit on, counting from the top. It opens on Oma Pixel, a small face you can redraw; New starts from a blank cell. The specimen breaks on spaces, and the glyph list is drawn in the font itself. The window follows the language picked under Setup, Region, Language.
 
 ## Shortcuts
 
