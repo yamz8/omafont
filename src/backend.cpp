@@ -9,6 +9,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 
+#include <memory>
+
 Backend::Backend(FilePicker *picker, QObject *parent) : QObject(parent), m_picker(picker) {
     if (!m_picker)
         m_picker = new PortalFilePicker(this);
@@ -89,22 +91,6 @@ QVariantList Backend::characters() const {
         item.insert(QStringLiteral("label"), code == 32 ? QString() : QString(QChar(code)));
         list << item;
     }
-    return list;
-}
-
-QVariantMap Backend::atlas() const {
-    QVariantMap map;
-    for (int code = Font::kFirstCode; code <= Font::kLastCode; ++code)
-        map.insert(QString::number(code), m_font.rowsFor(code));
-    return map;
-}
-
-QVariantList Backend::previewCodes() const {
-    QVariantList list;
-    const auto codes = m_sample.toUcs4();
-    const int count = qMin(codes.size(), 240);
-    for (int i = 0; i < count; ++i)
-        list << int(codes.at(i));
     return list;
 }
 
@@ -328,15 +314,14 @@ void Backend::installFont() {
     // fc-cache can take a moment. Hold the event loop so quitting during it
     // still lets the font list catch up, and never wait on the GUI thread.
     auto *process = new QProcess(this);
-    auto *locker = new QEventLoopLocker;
-    auto *settled = new bool(false);
+    // Shared, so whichever signal arrives second finds the lock already
+    // released instead of a freed flag.
+    auto locker = std::make_shared<std::unique_ptr<QEventLoopLocker>>(std::make_unique<QEventLoopLocker>());
     const QString fileName = QFileInfo(path).fileName();
-    auto finish = [this, process, locker, settled, fileName](bool refreshed) {
-        if (*settled)
+    auto finish = [this, process, locker, fileName](bool refreshed) {
+        if (!*locker)
             return;
-        *settled = true;
-        delete locker;
-        delete settled;
+        locker->reset();
         note(refreshed ? Note::Installed : Note::InstalledNoCache, fileName);
         process->deleteLater();
     };

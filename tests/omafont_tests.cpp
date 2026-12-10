@@ -18,6 +18,7 @@
 #include "cli.h"
 #include "filepicker.h"
 #include "font.h"
+#include "glyphview.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -45,6 +46,22 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
     }
     return nullptr;
 }
+
+// Answers a save with the path it was given, and records what was asked, so
+// the window test never waits on a portal dialog.
+class FakePicker : public FilePicker {
+public:
+    QString savePath;
+    int opens = 0;
+    void openProject(const QUrl &) override { ++opens; }
+    void saveProject(const QUrl &) override {
+        if (savePath.isEmpty())
+            emit cancelled();
+        else
+            emit saveSelected(QUrl::fromLocalFile(savePath));
+    }
+    void exportFont(const QUrl &) override {}
+};
 
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
@@ -171,7 +188,10 @@ class OmafontTests : public QObject {
     Q_OBJECT
 
 private slots:
-    void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void initTestCase() {
+        QQuickStyle::setStyle("Material");
+        GlyphView::registerType();
+    }
 
     void paintingTogglesAndUndoesBackToClean() {
         Backend backend;
@@ -226,6 +246,23 @@ private slots:
         QCOMPARE(font.baseline, 4);
     }
 
+    void glyphViewFollowsItsGlyph() {
+        Backend backend;
+        GlyphView view;
+        view.setSource(&backend);
+        view.setCode('A');
+        view.setDot(3);
+        QVERIFY(!view.empty());
+        QCOMPARE(view.implicitWidth(), 24.0);
+        QCOMPARE(view.implicitHeight(), 36.0);
+        QSignalSpy emptied(&view, &GlyphView::emptyChanged);
+        backend.clearGlyph();
+        QVERIFY(view.empty());
+        QCOMPARE(emptied.count(), 1);
+        backend.undo();
+        QVERIFY(!view.empty());
+    }
+
     void trueTypeLoadsAndChecksOut() {
         QTemporaryDir dir;
         Font font;
@@ -276,6 +313,21 @@ private slots:
         QCOMPARE(runCli({"omafont", "export", project, output, "--json"}), 0);
         QVERIFY(QFileInfo(output).size() > 100);
         QCOMPARE(runCli({"omafont", "export", project, dir.filePath("nope.txt")}), 1);
+    }
+
+    void onlyAProjectOrOpenStartsTheEditor() {
+        QVERIFY(opensEditor({"omafont"}));
+        QVERIFY(opensEditor({"omafont", "open"}));
+        QVERIFY(opensEditor({"omafont", "open", "face.omafont"}));
+        QVERIFY(opensEditor({"omafont", "face.omafont"}));
+        QVERIFY(opensEditor({"omafont", "/tmp/face"}));
+        QVERIFY(!opensEditor({"omafont", "open", "--help"}));
+        QVERIFY(!opensEditor({"omafont", "check", "face.omafont"}));
+        QVERIFY(!opensEditor({"omafont", "--version"}));
+        QVERIFY(!opensEditor({"omafont", "--bogus"}));
+        QVERIFY(!opensEditor({"omafont", "bogus"}));
+        QCOMPARE(runCli({"omafont", "bogus"}), 1);
+        QCOMPARE(runCli({"omafont", "open", "--help"}), 0);
     }
 
     void themeFallsBack() {
@@ -471,7 +523,8 @@ private slots:
         Translator translator(dir.path() + "/language");
         QCoreApplication::installTranslator(&translator);
         Theme theme(dir.path());
-        Backend backend;
+        FakePicker picker;
+        Backend backend(&picker);
 
         QQmlApplicationEngine engine;
         QStringList warnings;
@@ -522,6 +575,35 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!confirm->property("visible").toBool());
         QVERIFY(backend.dirty());
+
+        // Closing the window asks the same question, and keeps the window.
+        window->close();
+        QVERIFY(window->isVisible());
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!confirm->property("visible").toBool());
+
+        // A cancelled "new font" is forgotten: saving afterwards only saves.
+        QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+        QTRY_VERIFY(confirm->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!confirm->property("visible").toBool());
+        picker.savePath = dir.filePath("face.omafont");
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY(!backend.dirty());
+        QCOMPARE(backend.name(), QString("Oma Pixel"));
+        QCOMPARE(backend.inkCount(), 94);
+        QCOMPARE(picker.opens, 0);
+
+        // A click on the grid takes the keyboard back from the sample field.
+        auto *sample = item(window->contentItem(), "sample");
+        QVERIFY(sample);
+        QTest::mouseClick(window, Qt::LeftButton, {}, sample->mapToScene(QPointF(20, sample->height() / 2)).toPoint());
+        QTRY_VERIFY(sample->hasActiveFocus());
+        auto *grid = item(window->contentItem(), "grid");
+        QTest::mouseClick(window, Qt::LeftButton, {}, grid->mapToScene(QPointF(4, 4)).toPoint());
+        QTRY_VERIFY(!sample->hasActiveFocus());
+        QVERIFY(backend.glyphRows().first().startsWith('#'));
 
         auto *metrics = window->findChild<QObject *>("metrics");
         QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier);

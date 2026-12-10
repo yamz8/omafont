@@ -1,7 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
-        <file alias="GlyphBits.qml">GlyphBits.qml</file>
         <file alias="omafont.svg">../share/omafont.svg</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/ar.json">i18n/ar.json</file>

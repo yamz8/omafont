@@ -6,6 +6,20 @@ Design a monospaced pixel font, one glyph at a time, and export a font you can i
 
 The cell is the whole advance width, so leave a column empty if letters should not touch. The accent line is the baseline: the row letters sit on, counting from the top. It opens on Oma Pixel, a small face you can redraw; New starts from a blank cell. The specimen breaks on spaces, and the glyph list is drawn in the font itself. The window follows the language picked under Setup, Region, Language.
 
+## Install
+
+Omafont is built for [Omarchy](https://omarchy.org), and runs on any Linux desktop with Qt 6. On Arch:
+
+```text
+sudo pacman -S --needed base-devel cmake qt6-base qt6-declarative qt6-svg
+git clone https://github.com/yamz8/omafont
+cd omafont
+bin/build
+cmake --install build --prefix ~/.local
+```
+
+That puts Omafont in the app launcher. `bin/test` runs the tests.
+
 ## Shortcuts
 
 | Key | Action |
@@ -17,6 +31,7 @@ The cell is the whole advance width, so leave a column empty if letters should n
 | Delete | Erase the pixel under the cursor |
 | A letter or mark | Jump to that glyph |
 | Page Up / Page Down | Previous / next glyph |
+| Left click, right click | Paint with the current tool, or with the other one |
 | Ctrl+Backspace | Clear this glyph |
 | Ctrl+I | Invert this glyph |
 | Ctrl+H | Flip horizontally |
@@ -34,7 +49,7 @@ The cell is the whole advance width, so leave a column empty if letters should n
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 
-Q quits, and asks first when the font has unsaved changes. Pick Q itself from the glyph list.
+Q quits, and asks first when the font has unsaved changes, as closing the window does. Pick Q itself from the glyph list.
 
 ## Install the font
 

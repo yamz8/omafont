@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import Omafont
 
 ApplicationWindow {
     id: win
@@ -23,6 +24,17 @@ ApplicationWindow {
     readonly property bool dialogUp: confirmDialog.opened || metricsDialog.opened
     readonly property bool blocked: typing || dialogUp || help.opened
     property string pending: ""
+    // Set once the user has answered the question about unsaved changes, so
+    // the close that follows is not asked again.
+    property bool leaving: false
+
+    // Closing the window from the compositor is the same question as Q.
+    onClosing: function (close) {
+        if (leaving || !backend.dirty)
+            return
+        close.accepted = false
+        ask("quit")
+    }
 
     function ask(action) {
         if (!backend.dirty) {
@@ -34,8 +46,10 @@ ApplicationWindow {
     }
     function run(action) {
         pending = ""
-        if (action === "quit")
+        if (action === "quit") {
+            leaving = true
             Qt.quit()
+        }
         else if (action === "new")
             backend.newFont()
         else if (action === "open")
@@ -184,13 +198,6 @@ ApplicationWindow {
                                 width: GridView.view.cellWidth
                                 height: GridView.view.cellHeight
 
-                                readonly property var bits: backend.atlas[String(modelData.code)] || []
-                                readonly property bool ink: {
-                                    for (let i = 0; i < bits.length; ++i)
-                                        if (String(bits[i]).indexOf("#") >= 0)
-                                            return true
-                                    return false
-                                }
                                 readonly property int dot: Math.max(1, Math.floor(40 / Math.max(backend.columns, backend.rows)))
 
                                 Rectangle {
@@ -204,17 +211,19 @@ ApplicationWindow {
                                     border.width: modelData.code === backend.code ? 2 : 0
                                     border.color: theme.accent
 
-                                    GlyphBits {
-                                        visible: cell.ink
+                                    GlyphView {
+                                        id: glyph
+                                        visible: !empty
                                         anchors.centerIn: parent
-                                        rows: cell.bits
+                                        source: backend
+                                        code: modelData.code
                                         dot: cell.dot
                                         ink: theme.foreground
                                     }
                                     Label {
                                         anchors.fill: parent
                                         anchors.margins: 4
-                                        visible: !cell.ink
+                                        visible: glyph.empty
                                         text: modelData.code === 32 ? qsTr("sp") : modelData.label
                                         color: theme.colors.muted || theme.foreground
                                         font.pixelSize: 16
@@ -227,7 +236,11 @@ ApplicationWindow {
                                     id: cellHover
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    onClicked: backend.selectCode(modelData.code)
+                                    onClicked: {
+                                        // Out of the sample field, or the keys keep typing there.
+                                        root.forceActiveFocus()
+                                        backend.selectCode(modelData.code)
+                                    }
                                     preventStealing: true
                                 }
                             }
@@ -335,8 +348,10 @@ ApplicationWindow {
                             readonly property int cell: {
                                 const byW = Math.floor((width - (backend.columns - 1) * gap) / Math.max(1, backend.columns))
                                 const byH = Math.floor((height - (backend.rows - 1) * gap) / Math.max(1, backend.rows))
-                                return Math.max(6, Math.min(byW, byH, 42))
+                                return Math.max(6, Math.min(byW, byH, 56))
                             }
+                            // Read once here, not once per cell: each read copies the glyph.
+                            readonly property var bits: backend.glyphRows
                             readonly property int gridWidth: backend.columns * cell + Math.max(0, backend.columns - 1) * gap
                             readonly property int gridHeight: backend.rows * cell + Math.max(0, backend.rows - 1) * gap
 
@@ -364,7 +379,7 @@ ApplicationWindow {
                                                 model: backend.columns
                                                 delegate: Rectangle {
                                                     required property int index
-                                                    readonly property bool on: (backend.glyphRows[rowItem.row] || "").charAt(index) === "#"
+                                                    readonly property bool on: (canvas.bits[rowItem.row] || "").charAt(index) === "#"
                                                     readonly property bool cursor: backend.cursorColumn === index && backend.cursorRow === rowItem.row
                                                     width: canvas.cell
                                                     height: canvas.cell
@@ -401,6 +416,7 @@ ApplicationWindow {
                                     }
                                     onPressed: function (mouse) {
                                         const hit = at(mouse)
+                                        root.forceActiveFocus()
                                         backend.beginStroke()
                                         backend.paintAt(hit.col, hit.row, mouse.button === Qt.RightButton)
                                     }
@@ -459,15 +475,29 @@ ApplicationWindow {
                 anchors.topMargin: 12
                 spacing: 8
 
-                TextField {
-                    id: sampleField
-                    objectName: "sample"
+                // A label beside the field, not a floating placeholder: the
+                // floated one is cut by the field border in Arabic.
+                RowLayout {
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Sample text")
-                    text: backend.sample
-                    Material.roundedScale: theme.radius
-                    onTextEdited: backend.setSample(text)
-                    Keys.onEscapePressed: root.forceActiveFocus()
+                    spacing: 12
+
+                    Label {
+                        text: qsTr("Sample text")
+                        color: theme.colors.muted || theme.foreground
+                        font.pixelSize: 13
+                    }
+                    TextField {
+                        id: sampleField
+                        objectName: "sample"
+                        Layout.fillWidth: true
+                        text: backend.sample
+                        maximumLength: 400
+                        Material.roundedScale: theme.radius
+                        Accessible.name: qsTr("Sample text")
+                        onTextEdited: backend.setSample(text)
+                        Keys.onEscapePressed: root.forceActiveFocus()
+                        Keys.onReturnPressed: root.forceActiveFocus()
+                    }
                 }
 
                 Item {
@@ -547,7 +577,34 @@ ApplicationWindow {
                                     found.push(current)
                                 return found
                             }
-                            readonly property int dot: 3
+                            // The biggest dot that still shows the whole sample
+                            // without scrolling, so a short line fills the pane
+                            // and a long one stays readable.
+                            function linesAt(dot) {
+                                const step = backend.columns * dot
+                                let count = 1
+                                let x = 0
+                                for (let i = 0; i < words.length; ++i) {
+                                    if (words[i] === "\n") {
+                                        ++count
+                                        x = 0
+                                        continue
+                                    }
+                                    const wide = words[i].length * step
+                                    if (x > 0 && x + wide > specimen.width) {
+                                        ++count
+                                        x = 0
+                                    }
+                                    x += wide
+                                }
+                                return count
+                            }
+                            readonly property int dot: {
+                                for (let size = 6; size > 2; --size)
+                                    if (linesAt(size) * backend.rows * size <= specimen.height)
+                                        return size
+                                return 2
+                            }
                             LayoutMirroring.enabled: specimenRtl
                             LayoutMirroring.childrenInherit: true
 
@@ -558,18 +615,18 @@ ApplicationWindow {
                                     required property string modelData
                                     spacing: 0
                                     width: modelData === "\n" ? preview.width : implicitWidth
-                                    height: modelData === "\n" ? 1 : backend.rows * preview.dot
+                                    height: modelData === "\n" ? 1 : implicitHeight
 
                                     Repeater {
                                         model: word.modelData === "\n" ? 0 : word.modelData.length
-                                        delegate: GlyphBits {
+                                        delegate: GlyphView {
                                             required property int index
-                                            readonly property int code: word.modelData.codePointAt(index)
-                                            readonly property var bits: code >= 32 && code <= 126 ? backend.atlas[String(code)] : null
-                                            rows: bits || ["....", "....", "....", "...."]
+                                            source: backend
+                                            code: word.modelData.codePointAt(index)
                                             dot: preview.dot
                                             ink: theme.foreground
-                                            visible: bits !== null && bits !== undefined
+                                            // A character the font has no cell for takes no room.
+                                            visible: code >= 32 && code <= 126
                                         }
                                     }
                                 }
@@ -729,6 +786,9 @@ ApplicationWindow {
         focus: true
         title: qsTr("Save changes?")
         standardButtons: Dialog.NoButton
+        // Cancel and Escape drop the question. Left set, the next ordinary
+        // save would go on to quit or start a new font.
+        onRejected: win.pending = ""
         Material.roundedScale: theme.radius
         background: Rectangle {
             color: theme.background

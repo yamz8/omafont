@@ -12,15 +12,17 @@
 
 #include "backend.h"
 #include "cli.h"
+#include "glyphview.h"
 #include "theme.h"
 #include "translator.h"
 
 int main(int argc, char *argv[]) {
     // Export, check, and help draw no window, so they must not need a display.
     // The launcher and `omafont open` are the editor.
-    const QString first = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString();
-    const bool windowless = first == QLatin1String("--help") || first == QLatin1String("-h") ||
-                            first == QLatin1String("--version") || first == QLatin1String("-v") || isCliCommand(first);
+    QStringList given;
+    for (int i = 0; i < argc; ++i)
+        given << QString::fromLocal8Bit(argv[i]);
+    const bool windowless = !opensEditor(given);
     if (windowless)
         qputenv("QT_QPA_PLATFORM", "offscreen");
 
@@ -52,6 +54,7 @@ int main(int argc, char *argv[]) {
     if (arguments.size() > 1)
         backend.openPath(arguments.at(1));
 
+    GlyphView::registerType();
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &backend, &Backend::retranslate);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);

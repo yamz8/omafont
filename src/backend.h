@@ -33,9 +33,7 @@ class Backend : public QObject {
     Q_PROPERTY(bool statusError READ statusError NOTIFY statusChanged)
     Q_PROPERTY(QString sample READ sample WRITE setSample NOTIFY sampleChanged)
     Q_PROPERTY(QVariantList characters READ characters CONSTANT)
-    Q_PROPERTY(QVariantMap atlas READ atlas NOTIFY glyphChanged)
     Q_PROPERTY(int inkCount READ inkCount NOTIFY glyphChanged)
-    Q_PROPERTY(QVariantList previewCodes READ previewCodes NOTIFY sampleChanged)
 
 public:
     // A null picker uses the desktop portal. Tests pass a fake.
@@ -62,9 +60,9 @@ public:
     QString sample() const { return m_sample; }
     void setSample(const QString &sample);
     QVariantList characters() const;
-    QVariantMap atlas() const;
+    // Any glyph, for the glyph list and the specimen.
+    QStringList glyphRowsFor(int code) const { return m_font.rowsFor(code); }
     int inkCount() const { return m_font.inkCount(); }
-    QVariantList previewCodes() const;
 
     Q_INVOKABLE void primaryAction();
     Q_INVOKABLE void moveCursor(int dx, int dy, bool paint);

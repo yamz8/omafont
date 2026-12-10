@@ -55,6 +55,18 @@ bool isCliCommand(const QString &word) {
         .contains(word);
 }
 
+bool opensEditor(const QStringList &arguments) {
+    const QString first = arguments.value(1);
+    if (first.isEmpty())
+        return true;
+    if (first == QLatin1String("open"))
+        return !arguments.contains(QStringLiteral("--help")) && !arguments.contains(QStringLiteral("-h"));
+    if (first.startsWith(QLatin1Char('-')) || isCliCommand(first))
+        return false;
+    // A project to open, even one that is not there yet: the window says so.
+    return first.contains(QLatin1Char('.')) || first.contains(QLatin1Char('/')) || QFileInfo::exists(first);
+}
+
 namespace {
 int help(const QStringList &arguments) {
     const QString topic = arguments.value(2);
@@ -207,5 +219,8 @@ int runCli(const QStringList &arguments) {
         return exportFont(arguments);
     if (command == QLatin1String("skill"))
         return skill(arguments);
-    return help(arguments);
+    if (command == QLatin1String("open"))
+        return help(arguments);
+    printErr(QStringLiteral("Unknown command: %1\n\nUsage: omafont <command> [options]\n\n").arg(command) + cliSummary());
+    return 1;
 }
