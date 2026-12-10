@@ -23,6 +23,9 @@ ApplicationWindow {
     readonly property bool typing: sampleField.activeFocus || nameField.activeFocus
     readonly property bool dialogUp: confirmDialog.opened || metricsDialog.opened
     readonly property bool blocked: typing || dialogUp || help.opened
+    // Secondary text. A theme's own muted color is for borders and comments,
+    // and on many palettes it is too close to the background to read at 12 px.
+    readonly property color dim: Qt.rgba(theme.foreground.r, theme.foreground.g, theme.foreground.b, 0.62)
     property string pending: ""
     // Set once the user has answered the question about unsaved changes, so
     // the close that follows is not asked again.
@@ -140,7 +143,7 @@ ApplicationWindow {
 
                         Label {
                             text: qsTr("Glyphs")
-                            color: theme.colors.muted || theme.foreground
+                            color: win.dim
                             font.pixelSize: 13
                         }
 
@@ -186,7 +189,7 @@ ApplicationWindow {
                                 contentItem: Rectangle {
                                     implicitWidth: 4
                                     radius: Math.min(2, theme.radius)
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.dim
                                     opacity: 0.85
                                 }
                             }
@@ -225,7 +228,7 @@ ApplicationWindow {
                                         anchors.margins: 4
                                         visible: glyph.empty
                                         text: modelData.code === 32 ? qsTr("sp") : modelData.label
-                                        color: theme.colors.muted || theme.foreground
+                                        color: win.dim
                                         font.pixelSize: 16
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
@@ -286,7 +289,7 @@ ApplicationWindow {
                                 Layout.maximumWidth: 300
                                 Label {
                                     text: backend.codeLabel
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.dim
                                 }
                                 Label {
                                     text: backend.toolLabel
@@ -295,7 +298,7 @@ ApplicationWindow {
                                 Label {
                                     visible: backend.code === 81
                                     text: qsTr("Q quits, so choose this glyph from the list.")
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.dim
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
@@ -322,7 +325,7 @@ ApplicationWindow {
                                 }
                                 Label {
                                     Layout.alignment: Qt.AlignRight
-                                    color: theme.colors.muted || theme.foreground
+                                    color: win.dim
                                     text: {
                                         const unused = translator.language
                                         return qsTr("%1 × %2")
@@ -354,6 +357,40 @@ ApplicationWindow {
                             readonly property var bits: backend.glyphRows
                             readonly property int gridWidth: backend.columns * cell + Math.max(0, backend.columns - 1) * gap
                             readonly property int gridHeight: backend.rows * cell + Math.max(0, backend.rows - 1) * gap
+
+                            // The glyphs before and after, ghosted at the grid's own
+                            // scale: a letter is judged beside its neighbours, and a
+                            // click steps to one. Left out when the pane is too narrow.
+                            readonly property int step: cell + gap
+                            readonly property bool flanked: width >= gridWidth + 2 * (backend.columns * step + 24)
+                            Repeater {
+                                model: canvas.flanked ? [-1, 1] : []
+                                delegate: GlyphView {
+                                    id: neighbour
+                                    required property int modelData
+                                    source: backend
+                                    code: {
+                                        const next = backend.code + modelData
+                                        return next < 32 ? 126 : (next > 126 ? 32 : next)
+                                    }
+                                    dot: canvas.step
+                                    ink: theme.foreground
+                                    opacity: neighbourHover.containsMouse ? 0.28 : 0.13
+                                    y: grid.y
+                                    // By x, so "before" stays on the left of the glyph
+                                    // in a right-to-left window too, like the cells.
+                                    x: modelData < 0 ? grid.x - width - 24 : grid.x + grid.width + 24
+                                    MouseArea {
+                                        id: neighbourHover
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        onClicked: {
+                                            root.forceActiveFocus()
+                                            backend.selectDelta(neighbour.modelData)
+                                        }
+                                    }
+                                }
+                            }
 
                             Item {
                                 id: grid
@@ -435,12 +472,12 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Label {
                                 text: qsTr("Accent line is the baseline")
-                                color: theme.colors.muted || theme.foreground
+                                color: win.dim
                                 font.pixelSize: 12
                             }
                             Item { Layout.fillWidth: true }
                             Label {
-                                color: theme.colors.muted || theme.foreground
+                                color: win.dim
                                 font.pixelSize: 12
                                 text: {
                                     const unused = translator.language
@@ -483,7 +520,7 @@ ApplicationWindow {
 
                     Label {
                         text: qsTr("Sample text")
-                        color: theme.colors.muted || theme.foreground
+                        color: win.dim
                         font.pixelSize: 13
                     }
                     TextField {
@@ -508,7 +545,7 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         visible: backend.inkCount === 0
                         text: qsTr("Nothing drawn yet")
-                        color: theme.colors.muted || theme.foreground
+                        color: win.dim
                     }
 
                     Flickable {
@@ -527,7 +564,7 @@ ApplicationWindow {
                             contentItem: Rectangle {
                                 implicitWidth: 4
                                 radius: Math.min(2, theme.radius)
-                                color: theme.colors.muted || theme.foreground
+                                color: win.dim
                                 opacity: 0.85
                             }
                         }
@@ -659,7 +696,7 @@ ApplicationWindow {
                         objectName: "status"
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        color: backend.statusError ? (theme.colors.red || theme.foreground) : (theme.colors.muted || theme.foreground)
+                        color: backend.statusError ? (theme.colors.red || theme.foreground) : (win.dim)
                         text: {
                             const unused = translator.language
                             if (backend.status.length > 0)
@@ -669,7 +706,7 @@ ApplicationWindow {
                     }
                     Label {
                         text: qsTr("Space toggles · ? shortcuts")
-                        color: theme.colors.muted || theme.foreground
+                        color: win.dim
                         font.pixelSize: 12
                     }
                 }
@@ -742,7 +779,7 @@ ApplicationWindow {
                 contentItem: Rectangle {
                     implicitWidth: 4
                     radius: Math.min(2, theme.radius)
-                    color: theme.colors.muted || theme.foreground
+                    color: win.dim
                     opacity: 0.85
                 }
             }
@@ -932,7 +969,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                color: theme.colors.muted || theme.foreground
+                color: win.dim
                 text: qsTr("The row letters sit on, counting from the top.")
             }
             RowLayout {
