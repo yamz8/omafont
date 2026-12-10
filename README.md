@@ -2,7 +2,7 @@
 
 Design a monospaced pixel font, one glyph at a time, and export a font you can install.
 
-![Omafont, with a pixel A on the grid and a pangram drawn in the font](share/screenshot.png)
+![Omafont drawing the letters O, M, and A on the pixel grid while the specimen fills in, then paging through the built-in face and installing it](share/demo.gif)
 
 The cell is the whole advance width, so leave a column empty if letters should not touch. The accent line is the baseline: the row letters sit on, counting from the top. It opens on Oma Pixel, a small face you can redraw; New starts from a blank cell. The specimen breaks on spaces, and the glyph list is drawn in the font itself. The glyphs before and after the one being drawn are ghosted beside the grid; click one to step to it. The window follows the language picked under Setup, Region, Language.
 

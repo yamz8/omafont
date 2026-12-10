@@ -421,9 +421,17 @@ ApplicationWindow {
                                                     width: canvas.cell
                                                     height: canvas.cell
                                                     radius: Math.min(2, theme.radius)
-                                                    color: on ? theme.foreground : "transparent"
-                                                    border.width: cursor ? 2 : 1
-                                                    border.color: cursor ? theme.accent : (theme.colors.selection || theme.foreground)
+                                                    // The outline is this rectangle and the pixel the one
+                                                    // inside it. A border on a see-through rectangle is drawn
+                                                    // differently once its fill has changed, and on a scaled
+                                                    // display an erased cell kept a heavier outline.
+                                                    color: cursor ? theme.accent : (theme.colors.selection || theme.foreground)
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        anchors.margins: parent.cursor ? 2 : 1
+                                                        radius: Math.max(0, parent.radius - 1)
+                                                        color: parent.on ? theme.foreground : theme.background
+                                                    }
                                                 }
                                             }
                                         }
